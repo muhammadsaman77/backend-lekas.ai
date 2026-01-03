@@ -1,0 +1,38 @@
+import { ArgumentMetadata, BadRequestException, Injectable, PipeTransform } from "@nestjs/common";
+import { plainToInstance } from "class-transformer";
+import { validate, ValidationError } from "class-validator";
+import { toSnakeCase } from "src/shared/utils/string.util";
+
+@Injectable()
+export class ValidationPipe implements PipeTransform<any> {
+   async transform(value: any, {metatype}: ArgumentMetadata) {
+    
+    if (!metatype || !this.toValidate(metatype)){
+        return value;
+    }
+    const object = plainToInstance(metatype, value);
+    const errors = await validate(object);
+    if (errors.length > 0){
+        throw new BadRequestException({
+            'message': 'Validation failed',
+            'errors': this.formatErrors(errors),
+        });
+    }
+
+    return object;
+  }
+  private toValidate(metatype: Function): boolean {
+    const types: Function[] = [String, Boolean, Number, Array, Object,Function];
+    return !types.includes(metatype);
+  }
+
+  private formatErrors(errors: ValidationError[]) {
+    return errors.reduce((acc, err) => {
+        if (err.constraints) {
+            acc[toSnakeCase(err.property)] = Object.values(err.constraints);
+        }
+        return acc;
+    }, {} as Record<string, string[]>); ;
+  }
+  
+}
